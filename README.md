@@ -1,6 +1,5 @@
 # Mailhook
 
-![Rust CI](https://github.com/Arax7X/mailhook/actions/workflows/rust.yml/badge.svg)
 
 Mailhook is an original Rust email API client for constructing and sending typed email payloads.
 

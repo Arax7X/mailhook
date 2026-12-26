@@ -26,32 +26,46 @@ enum Tls {
 #[derive(Parser)]
 #[command(name = "mailhook", version)]
 struct Cli {
+    /// How to send
     #[arg(long, value_enum, default_value = "smtp")]
     via: Via,
+    /// Sender, such as "Name <you@example.com>"
     #[arg(long)]
     from: String,
+    /// Recipient; repeat for more than one
     #[arg(long, required = true)]
     to: Vec<String>,
+    /// Copy; repeatable
     #[arg(long)]
     cc: Vec<String>,
+    /// Hidden copy; repeatable
     #[arg(long)]
     bcc: Vec<String>,
+    /// Where replies should go
     #[arg(long)]
     reply_to: Option<String>,
+    /// Subject line
     #[arg(long)]
     subject: String,
+    /// Plain-text body
     #[arg(long)]
     text: Option<String>,
+    /// Read the plain-text body from a file
     #[arg(long, conflicts_with = "text")]
     text_file: Option<PathBuf>,
+    /// Read an HTML body from a file
     #[arg(long)]
     html_file: Option<PathBuf>,
+    /// File to attach; repeatable
     #[arg(long)]
     attach: Vec<PathBuf>,
+    /// SMTP server name
     #[arg(long, env = "MAILHOOK_SMTP_HOST")]
     smtp_host: Option<String>,
+    /// SMTP port, if not the usual one
     #[arg(long, env = "MAILHOOK_SMTP_PORT")]
     smtp_port: Option<u16>,
+    /// Connection security; "none" only works with this computer
     #[arg(
         long,
         env = "MAILHOOK_SMTP_TLS",
@@ -59,6 +73,7 @@ struct Cli {
         default_value = "starttls"
     )]
     smtp_tls: Tls,
+    /// SMTP user name
     #[arg(long, env = "MAILHOOK_SMTP_USER")]
     smtp_user: Option<String>,
     /// Override the provider URL (required with --via webhook).

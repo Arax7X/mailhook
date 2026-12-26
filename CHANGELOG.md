@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Every option in `--help` now has a description
+
 ## 0.2.0
 
 - SMTP sending with STARTTLS, implicit TLS and authentication

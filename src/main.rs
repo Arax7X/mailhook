@@ -1,59 +1,177 @@
-use clap::Parser;
-use mailhook::{Address, Email, Provider};
+use clap::{Parser, ValueEnum};
+use mailhook::{Address, Api, Attachment, Email, Error, Provider, Security, Smtp};
+use std::path::PathBuf;
+use std::process::ExitCode;
 
+#[derive(Clone, Copy, ValueEnum)]
+enum Via {
+    Smtp,
+    Resend,
+    Postmark,
+    Webhook,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+#[allow(clippy::enum_variant_names)]
+enum Tls {
+    Starttls,
+    Tls,
+    None,
+}
+
+/// Send an email over SMTP or an email provider's API.
+///
+/// Passwords and API keys are read only from the environment
+/// (MAILHOOK_SMTP_PASSWORD, MAILHOOK_API_KEY) so they stay out of shell history.
 #[derive(Parser)]
-#[command(name = "mailhook")]
-#[command(about = "Send and validate typed email API payloads")]
+#[command(name = "mailhook", version)]
 struct Cli {
-    #[arg(long)]
-    endpoint: Option<String>,
-    #[arg(long)]
-    api_key: Option<String>,
+    #[arg(long, value_enum, default_value = "smtp")]
+    via: Via,
     #[arg(long)]
     from: String,
-    #[arg(long)]
+    #[arg(long, required = true)]
     to: Vec<String>,
+    #[arg(long)]
+    cc: Vec<String>,
+    #[arg(long)]
+    bcc: Vec<String>,
+    #[arg(long)]
+    reply_to: Option<String>,
     #[arg(long)]
     subject: String,
     #[arg(long)]
     text: Option<String>,
+    #[arg(long, conflicts_with = "text")]
+    text_file: Option<PathBuf>,
+    #[arg(long)]
+    html_file: Option<PathBuf>,
+    #[arg(long)]
+    attach: Vec<PathBuf>,
+    #[arg(long, env = "MAILHOOK_SMTP_HOST")]
+    smtp_host: Option<String>,
+    #[arg(long, env = "MAILHOOK_SMTP_PORT")]
+    smtp_port: Option<u16>,
+    #[arg(
+        long,
+        env = "MAILHOOK_SMTP_TLS",
+        value_enum,
+        default_value = "starttls"
+    )]
+    smtp_tls: Tls,
+    #[arg(long, env = "MAILHOOK_SMTP_USER")]
+    smtp_user: Option<String>,
+    /// Override the provider URL (required with --via webhook).
+    #[arg(long, env = "MAILHOOK_ENDPOINT")]
+    endpoint: Option<String>,
+    /// Print what would be sent and stop. Needs no server or key.
     #[arg(long)]
     dry_run: bool,
 }
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let cli = Cli::parse();
-    let from = Address::new(cli.from).map_err(std::io::Error::other)?;
-    let mut recipients = Vec::new();
-    for recipient in cli.to {
-        recipients.push(Address::new(recipient).map_err(std::io::Error::other)?);
-    }
+fn read(path: &PathBuf) -> Result<String, Error> {
+    std::fs::read_to_string(path)
+        .map_err(|e| Error::Invalid(format!("cannot read {}: {e}", path.display())))
+}
 
-    let mut email = Email::new(from, recipients, cli.subject).map_err(std::io::Error::other)?;
-    if let Some(text) = cli.text {
-        email = email.text(text);
+fn secret(name: &str) -> Result<String, Error> {
+    std::env::var(name)
+        .ok()
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| Error::Invalid(format!("set the {name} environment variable")))
+}
+
+fn build(cli: &Cli) -> Result<Email, Error> {
+    let mut email = Email::new(Address::parse(&cli.from)?, cli.subject.clone());
+    for to in &cli.to {
+        email = email.to(Address::parse(to)?);
     }
+    for cc in &cli.cc {
+        email = email.cc(Address::parse(cc)?);
+    }
+    for bcc in &cli.bcc {
+        email = email.bcc(Address::parse(bcc)?);
+    }
+    if let Some(reply_to) = &cli.reply_to {
+        email = email.reply_to(Address::parse(reply_to)?);
+    }
+    if let Some(text) = &cli.text {
+        email = email.text(text.clone());
+    }
+    if let Some(path) = &cli.text_file {
+        email = email.text(read(path)?);
+    }
+    if let Some(path) = &cli.html_file {
+        email = email.html(read(path)?);
+    }
+    for path in &cli.attach {
+        email = email.attach(Attachment::from_path(path)?);
+    }
+    email.validate()?;
+    Ok(email)
+}
+
+async fn run(cli: Cli) -> Result<(), Error> {
+    let email = build(&cli)?;
+    let provider = match cli.via {
+        Via::Smtp => None,
+        Via::Resend => Some(Provider::Resend),
+        Via::Postmark => Some(Provider::Postmark),
+        Via::Webhook => Some(Provider::Webhook),
+    };
 
     if cli.dry_run {
-        println!("{}", serde_json::to_string_pretty(&email)?);
+        match provider {
+            Some(provider) => println!("{:#}", provider.payload(&email)?),
+            None => println!("{}", String::from_utf8_lossy(&email.to_mime()?.formatted())),
+        }
         return Ok(());
     }
 
-    let endpoint = cli
-        .endpoint
-        .or_else(|| std::env::var("MAILHOOK_ENDPOINT").ok())
-        .ok_or_else(|| std::io::Error::other("Missing --endpoint or MAILHOOK_ENDPOINT"))?;
-    let api_key = cli
-        .api_key
-        .or_else(|| std::env::var("MAILHOOK_API_KEY").ok())
-        .ok_or_else(|| std::io::Error::other("Missing --api-key or MAILHOOK_API_KEY"))?;
-
-    let provider = Provider::new(endpoint, api_key).map_err(std::io::Error::other)?;
-    let result = provider.send(&email).await.map_err(std::io::Error::other)?;
+    let receipt = match provider {
+        Some(provider) => {
+            let key = secret("MAILHOOK_API_KEY")?;
+            Api::new(provider, key, cli.endpoint.as_deref())?
+                .send(&email)
+                .await?
+        }
+        None => {
+            let host = cli
+                .smtp_host
+                .as_deref()
+                .ok_or_else(|| Error::Invalid("set --smtp-host or MAILHOOK_SMTP_HOST".into()))?;
+            let security = match cli.smtp_tls {
+                Tls::Starttls => Security::StartTls,
+                Tls::Tls => Security::Tls,
+                Tls::None => Security::None,
+            };
+            let credentials = match &cli.smtp_user {
+                Some(user) => Some((user.clone(), secret("MAILHOOK_SMTP_PASSWORD")?)),
+                None => None,
+            };
+            Smtp::new(host, cli.smtp_port, security, credentials)?
+                .send(&email)
+                .await?
+        }
+    };
+    let id = receipt
+        .id
+        .map(|id| format!(", id {id}"))
+        .unwrap_or_default();
     println!(
-        "Sent to {} recipient(s); provider status {}",
-        result.recipient_count, result.provider_status
+        "Accepted for {} recipient(s): {}{id}",
+        receipt.recipients, receipt.detail
     );
     Ok(())
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    match run(Cli::parse()).await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("mailhook: {error}");
+            ExitCode::FAILURE
+        }
+    }
 }

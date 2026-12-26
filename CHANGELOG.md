@@ -1,0 +1,14 @@
+# Changelog
+
+## 0.2.0
+
+- SMTP sending with STARTTLS, implicit TLS and authentication
+- Resend and Postmark support using each provider's own request format
+- cc, bcc, reply-to, HTML bodies and attachments
+- Tests that run real local SMTP and HTTP servers
+
+### Breaking
+
+- The generic `Provider` client is replaced by `Smtp` and `Api`
+- `--api-key` is removed; set `MAILHOOK_API_KEY`
+- Sending now needs a text or HTML body

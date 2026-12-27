@@ -88,3 +88,7 @@ The Resend and Postmark formats follow their documentation; the tests do not cal
 ## License
 
 MIT
+
+## Piping a body
+
+Use `--text-file -` to send what another command prints.

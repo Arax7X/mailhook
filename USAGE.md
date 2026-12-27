@@ -92,3 +92,11 @@ MIT
 ## Piping a body
 
 Use `--text-file -` to send what another command prints.
+
+## Placeholders
+
+```sh
+mailhook --from a@example.com --to b@example.com --subject 'Invoice {{number}}' --text-file body.txt --var number=1001 --dry-run
+```
+
+With `--var`, a placeholder without a value stops the send. Values are escaped in HTML bodies.

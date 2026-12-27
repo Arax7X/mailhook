@@ -90,8 +90,7 @@ fn read(path: &PathBuf) -> Result<String, Error> {
     } else {
         std::fs::read_to_string(path)
     };
-    text
-        .map_err(|e| Error::Invalid(format!("cannot read {}: {e}", path.display())))
+    text.map_err(|e| Error::Invalid(format!("cannot read {}: {e}", path.display())))
 }
 
 fn secret(name: &str) -> Result<String, Error> {

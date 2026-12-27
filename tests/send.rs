@@ -228,3 +228,19 @@ fn office_and_xml_files_have_a_type() {
         assert_ne!(file.content_type, "application/octet-stream", "{name}");
     }
 }
+
+#[test]
+fn the_body_can_be_piped_in() {
+    use std::io::Write;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_mailhook"))
+        .args(["--from", "a@example.com", "--to", "b@example.com"])
+        .args(["--subject", "Log", "--text-file", "-", "--dry-run"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let input = b"piped body";
+    child.stdin.take().unwrap().write_all(input).unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(String::from_utf8_lossy(&out.stdout).contains("piped body"));
+}

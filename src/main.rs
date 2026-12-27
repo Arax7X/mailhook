@@ -50,7 +50,7 @@ struct Cli {
     /// Plain-text body
     #[arg(long)]
     text: Option<String>,
-    /// Read the plain-text body from a file
+    /// Read the plain-text body from a file, or "-" for standard input
     #[arg(long, conflicts_with = "text")]
     text_file: Option<PathBuf>,
     /// Read an HTML body from a file
@@ -85,7 +85,12 @@ struct Cli {
 }
 
 fn read(path: &PathBuf) -> Result<String, Error> {
-    std::fs::read_to_string(path)
+    let text = if path.as_os_str() == "-" {
+        std::io::read_to_string(std::io::stdin())
+    } else {
+        std::fs::read_to_string(path)
+    };
+    text
         .map_err(|e| Error::Invalid(format!("cannot read {}: {e}", path.display())))
 }
 

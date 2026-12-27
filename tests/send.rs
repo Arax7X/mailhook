@@ -244,3 +244,28 @@ fn the_body_can_be_piped_in() {
     let out = child.wait_with_output().unwrap();
     assert!(String::from_utf8_lossy(&out.stdout).contains("piped body"));
 }
+
+#[test]
+fn placeholders_are_filled_or_refused() {
+    let run = |extra: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_mailhook"))
+            .args([
+                "--from",
+                "a@example.com",
+                "--to",
+                "b@example.com",
+                "--dry-run",
+            ])
+            .args(["--subject", "Hi {{name}}", "--text", "Total {{total}}"])
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    let filled = run(&["--var", "name=Sam", "--var", "total=5"]);
+    let text = String::from_utf8_lossy(&filled.stdout);
+    assert!(
+        text.contains("Hi Sam") && text.contains("Total 5"),
+        "{text}"
+    );
+    assert!(!run(&["--var", "name=Sam"]).status.success());
+}

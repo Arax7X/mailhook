@@ -82,6 +82,44 @@ struct Cli {
     /// Print what would be sent and stop. Needs no server or key.
     #[arg(long)]
     dry_run: bool,
+    /// Replace {{key}} in the subject and bodies; repeat for more than one
+    #[arg(long, value_name = "KEY=VALUE")]
+    var: Vec<String>,
+}
+
+/// Replaces every {{key}}, and refuses to send a message with one left over.
+fn fill(text: &str, vars: &[String], html: bool) -> Result<String, Error> {
+    if vars.is_empty() {
+        return Ok(text.to_string());
+    }
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once("{{") {
+        let Some((key, tail)) = after.split_once("}}") else {
+            break;
+        };
+        let value = vars
+            .iter()
+            .filter_map(|pair| pair.split_once('='))
+            .find(|(name, _)| *name == key.trim())
+            .map(|(_, value)| value)
+            .ok_or_else(|| Error::Invalid(format!("no --var given for {{{{{}}}}}", key.trim())))?;
+        out.push_str(before);
+        if html {
+            out.push_str(
+                &value
+                    .replace('&', "&amp;")
+                    .replace('<', "&lt;")
+                    .replace('>', "&gt;")
+                    .replace('"', "&quot;"),
+            );
+        } else {
+            out.push_str(value);
+        }
+        rest = tail;
+    }
+    out.push_str(rest);
+    Ok(out)
 }
 
 fn read(path: &PathBuf) -> Result<String, Error> {
@@ -101,7 +139,11 @@ fn secret(name: &str) -> Result<String, Error> {
 }
 
 fn build(cli: &Cli) -> Result<Email, Error> {
-    let mut email = Email::new(Address::parse(&cli.from)?, cli.subject.clone());
+    if let Some(bad) = cli.var.iter().find(|pair| !pair.contains('=')) {
+        return Err(Error::Invalid(format!("--var needs KEY=VALUE, got {bad}")));
+    }
+    let subject = fill(&cli.subject, &cli.var, false)?;
+    let mut email = Email::new(Address::parse(&cli.from)?, subject);
     for to in &cli.to {
         email = email.to(Address::parse(to)?);
     }
@@ -115,13 +157,13 @@ fn build(cli: &Cli) -> Result<Email, Error> {
         email = email.reply_to(Address::parse(reply_to)?);
     }
     if let Some(text) = &cli.text {
-        email = email.text(text.clone());
+        email = email.text(fill(text, &cli.var, false)?);
     }
     if let Some(path) = &cli.text_file {
-        email = email.text(read(path)?);
+        email = email.text(fill(&read(path)?, &cli.var, false)?);
     }
     if let Some(path) = &cli.html_file {
-        email = email.html(read(path)?);
+        email = email.html(fill(&read(path)?, &cli.var, true)?);
     }
     for path in &cli.attach {
         email = email.attach(Attachment::from_path(path)?);

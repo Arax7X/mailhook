@@ -220,3 +220,11 @@ fn a_file_without_an_extension_is_unknown() {
     let file = Attachment::new("log", Vec::new()).unwrap();
     assert_eq!(file.content_type, "application/octet-stream");
 }
+
+#[test]
+fn office_and_xml_files_have_a_type() {
+    for name in ["a.docx", "b.XLSX", "c.xml"] {
+        let file = Attachment::new(name, Vec::new()).unwrap();
+        assert_ne!(file.content_type, "application/octet-stream", "{name}");
+    }
+}

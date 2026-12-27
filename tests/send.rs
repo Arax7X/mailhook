@@ -214,3 +214,9 @@ fn cli_dry_run_needs_no_server_and_missing_settings_fail_cleanly() {
     let api = run(&["--via", "resend"]);
     assert!(String::from_utf8_lossy(&api.stderr).contains("MAILHOOK_API_KEY"));
 }
+
+#[test]
+fn a_file_without_an_extension_is_unknown() {
+    let file = Attachment::new("log", Vec::new()).unwrap();
+    assert_eq!(file.content_type, "application/octet-stream");
+}

@@ -80,9 +80,8 @@ impl Attachment {
 
 fn guess_type(filename: &str) -> &'static str {
     let extension = filename
-        .rsplit('.')
-        .next()
-        .unwrap_or("")
+        .rsplit_once('.')
+        .map_or("", |(_, ext)| ext)
         .to_ascii_lowercase();
     match extension.as_str() {
         "txt" | "log" | "md" => "text/plain",

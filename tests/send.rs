@@ -279,3 +279,19 @@ fn a_display_name_with_a_comma_needs_no_quotes() {
     assert!(Address::parse("a@x.com, Bea <b@x.com>").is_err());
     assert!(Address::parse("a@x.com, b@x.com").is_err());
 }
+
+#[test]
+fn an_empty_setting_counts_as_not_set() {
+    let output = Command::new(env!("CARGO_BIN_EXE_mailhook"))
+        .args(["--from", "a@example.com", "--to", "b@example.com"])
+        .args(["--subject", "s", "--text", "hi", "--dry-run"])
+        .env("MAILHOOK_SMTP_PORT", "")
+        .env("MAILHOOK_SMTP_TLS", "")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}

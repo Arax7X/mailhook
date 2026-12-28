@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- An empty `MAILHOOK_…` variable is treated as not set instead of stopping the send
 - A name such as `Acme, Inc. <billing@acme.com>` no longer needs quotes
 
 ## 0.2.1

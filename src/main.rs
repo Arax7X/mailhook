@@ -226,8 +226,26 @@ async fn run(cli: Cli) -> Result<(), Error> {
     Ok(())
 }
 
-#[tokio::main]
-async fn main() -> ExitCode {
+/// CI systems set a variable to "" when its value is missing. Treat that as not set.
+fn drop_empty_settings() {
+    for (name, value) in std::env::vars_os() {
+        if value.is_empty() && name.to_string_lossy().starts_with("MAILHOOK_") {
+            std::env::remove_var(name);
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    // Changing the environment is only safe before the runtime starts its threads.
+    drop_empty_settings();
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("cannot start the async runtime")
+        .block_on(start())
+}
+
+async fn start() -> ExitCode {
     match run(Cli::parse()).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

@@ -269,3 +269,13 @@ fn placeholders_are_filled_or_refused() {
     );
     assert!(!run(&["--var", "name=Sam"]).status.success());
 }
+
+#[test]
+fn a_display_name_with_a_comma_needs_no_quotes() {
+    let parsed = address("Acme, Inc. <billing@acme.com>");
+    assert_eq!(parsed.name.as_deref(), Some("Acme, Inc."));
+    assert_eq!(parsed.email, "billing@acme.com");
+    // Two addresses in one value must not turn into one recipient with an odd name.
+    assert!(Address::parse("a@x.com, Bea <b@x.com>").is_err());
+    assert!(Address::parse("a@x.com, b@x.com").is_err());
+}

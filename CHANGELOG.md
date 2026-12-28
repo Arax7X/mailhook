@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A name such as `Acme, Inc. <billing@acme.com>` no longer needs quotes
+
 ## 0.2.1
 
 - Every option in `--help` now has a description

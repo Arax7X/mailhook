@@ -19,7 +19,12 @@ impl Address {
         if input.contains(['\r', '\n']) {
             return Err(invalid());
         }
-        let mailbox: Mailbox = input.trim().parse().map_err(|_| invalid())?;
+        let mailbox: Mailbox = input
+            .trim()
+            .parse()
+            .ok()
+            .or_else(|| unquoted_name(input.trim()))
+            .ok_or_else(invalid)?;
         Ok(Self {
             email: mailbox.email.to_string(),
             name: mailbox.name,
@@ -38,6 +43,17 @@ impl Address {
     pub(crate) fn header(&self) -> Result<String, Error> {
         Ok(self.mailbox()?.to_string())
     }
+}
+
+/// `Acme, Inc. <billing@acme.com>`: people rarely quote a name with a comma or dot.
+fn unquoted_name(input: &str) -> Option<Mailbox> {
+    let (name, email) = input.strip_suffix('>')?.split_once('<')?;
+    let name = name.trim();
+    // An "@" or quote could mean a second address or a half-quoted name, so those stay errors.
+    if name.is_empty() || name.contains(['@', '"', '>', '\\']) {
+        return None;
+    }
+    Some(Mailbox::new(Some(name.to_string()), email.parse().ok()?))
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

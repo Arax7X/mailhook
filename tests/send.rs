@@ -295,3 +295,16 @@ fn an_empty_setting_counts_as_not_set() {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+#[test]
+fn standard_input_cannot_feed_both_bodies() {
+    let output = Command::new(env!("CARGO_BIN_EXE_mailhook"))
+        .args(["--from", "a@example.com", "--to", "b@example.com"])
+        .args(["--subject", "s", "--dry-run"])
+        .args(["--text-file", "-", "--html-file", "-"])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("not both"));
+}

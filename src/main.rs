@@ -142,6 +142,12 @@ fn build(cli: &Cli) -> Result<Email, Error> {
     if let Some(bad) = cli.var.iter().find(|pair| !pair.contains('=')) {
         return Err(Error::Invalid(format!("--var needs KEY=VALUE, got {bad}")));
     }
+    let stdin = |path: &Option<PathBuf>| path.as_ref().is_some_and(|p| p.as_os_str() == "-");
+    if stdin(&cli.text_file) && stdin(&cli.html_file) {
+        return Err(Error::Invalid(
+            "standard input can feed --text-file or --html-file, not both".into(),
+        ));
+    }
     let subject = fill(&cli.subject, &cli.var, false)?;
     let mut email = Email::new(Address::parse(&cli.from)?, subject);
     for to in &cli.to {

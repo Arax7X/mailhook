@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reading both bodies from standard input is refused; it used to send an empty HTML part
 - An empty `MAILHOOK_…` variable is treated as not set instead of stopping the send
 - A name such as `Acme, Inc. <billing@acme.com>` no longer needs quotes
 

@@ -111,7 +111,8 @@ fn fill(text: &str, vars: &[String], html: bool) -> Result<String, Error> {
                     .replace('&', "&amp;")
                     .replace('<', "&lt;")
                     .replace('>', "&gt;")
-                    .replace('"', "&quot;"),
+                    .replace('"', "&quot;")
+                    .replace('\'', "&#39;"),
             );
         } else {
             out.push_str(value);
@@ -258,5 +259,17 @@ async fn start() -> ExitCode {
             eprintln!("mailhook: {error}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_value_cannot_leave_a_single_quoted_attribute() {
+        let vars = ["n=O'Brien".to_string()];
+        let filled = fill("<p title='{{n}}'>", &vars, true).unwrap();
+        assert_eq!(filled, "<p title='O&#39;Brien'>");
     }
 }

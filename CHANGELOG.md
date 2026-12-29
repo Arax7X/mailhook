@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Port 465 uses TLS from the start without `--smtp-tls tls`; it used to hang and fail
 - `--var` values with an apostrophe are escaped in HTML bodies, so they stay inside quoted attributes
 - Reading both bodies from standard input is refused; it used to send an empty HTML part
 - An empty `MAILHOOK_…` variable is treated as not set instead of stopping the send

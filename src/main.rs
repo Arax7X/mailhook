@@ -65,14 +65,10 @@ struct Cli {
     /// SMTP port, if not the usual one
     #[arg(long, env = "MAILHOOK_SMTP_PORT")]
     smtp_port: Option<u16>,
-    /// Connection security; "none" only works with this computer
-    #[arg(
-        long,
-        env = "MAILHOOK_SMTP_TLS",
-        value_enum,
-        default_value = "starttls"
-    )]
-    smtp_tls: Tls,
+    /// Connection security: tls on port 465, otherwise starttls. "none" only
+    /// works with this computer
+    #[arg(long, env = "MAILHOOK_SMTP_TLS", value_enum)]
+    smtp_tls: Option<Tls>,
     /// SMTP user name
     #[arg(long, env = "MAILHOOK_SMTP_USER")]
     smtp_user: Option<String>,
@@ -85,6 +81,14 @@ struct Cli {
     /// Replace {{key}} in the subject and bodies; repeat for more than one
     #[arg(long, value_name = "KEY=VALUE")]
     var: Vec<String>,
+}
+
+/// Port 465 expects TLS from the first byte; asking it for STARTTLS only times out.
+fn usual_tls(port: Option<u16>) -> Tls {
+    match port {
+        Some(465) => Tls::Tls,
+        _ => Tls::Starttls,
+    }
 }
 
 /// Replaces every {{key}}, and refuses to send a message with one left over.
@@ -208,7 +212,7 @@ async fn run(cli: Cli) -> Result<(), Error> {
                 .smtp_host
                 .as_deref()
                 .ok_or_else(|| Error::Invalid("set --smtp-host or MAILHOOK_SMTP_HOST".into()))?;
-            let security = match cli.smtp_tls {
+            let security = match cli.smtp_tls.unwrap_or_else(|| usual_tls(cli.smtp_port)) {
                 Tls::Starttls => Security::StartTls,
                 Tls::Tls => Security::Tls,
                 Tls::None => Security::None,
@@ -271,5 +275,12 @@ mod tests {
         let vars = ["n=O'Brien".to_string()];
         let filled = fill("<p title='{{n}}'>", &vars, true).unwrap();
         assert_eq!(filled, "<p title='O&#39;Brien'>");
+    }
+
+    #[test]
+    fn port_465_starts_with_tls() {
+        assert!(matches!(usual_tls(Some(465)), Tls::Tls));
+        assert!(matches!(usual_tls(Some(587)), Tls::Starttls));
+        assert!(matches!(usual_tls(None), Tls::Starttls));
     }
 }

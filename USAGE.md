@@ -24,7 +24,7 @@ mailhook --from "Build Bot <you@example.com>" --to team@example.com \
   --attach report.csv
 ```
 
-STARTTLS on port 587 is the default. Use `--smtp-tls tls` for port 465.
+STARTTLS on port 587 is the default. With `--smtp-port 465`, TLS is used from the start.
 
 ## Send through an API
 

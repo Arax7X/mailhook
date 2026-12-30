@@ -133,7 +133,9 @@ fn read(path: &PathBuf) -> Result<String, Error> {
     } else {
         std::fs::read_to_string(path)
     };
-    text.map_err(|e| Error::Invalid(format!("cannot read {}: {e}", path.display())))
+    // Windows editors may start a file with a byte order mark. It is not part of the message.
+    text.map(|t| t.strip_prefix('\u{feff}').map(str::to_string).unwrap_or(t))
+        .map_err(|e| Error::Invalid(format!("cannot read {}: {e}", path.display())))
 }
 
 fn secret(name: &str) -> Result<String, Error> {
@@ -275,6 +277,15 @@ mod tests {
         let vars = ["n=O'Brien".to_string()];
         let filled = fill("<p title='{{n}}'>", &vars, true).unwrap();
         assert_eq!(filled, "<p title='O&#39;Brien'>");
+    }
+
+    #[test]
+    fn a_byte_order_mark_is_not_sent() {
+        let path = std::env::temp_dir().join(format!("mailhook-bom-{}.txt", std::process::id()));
+        std::fs::write(&path, "\u{feff}Hello").unwrap();
+        let body = read(&path);
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(body.unwrap(), "Hello");
     }
 
     #[test]

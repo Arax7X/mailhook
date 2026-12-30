@@ -129,6 +129,32 @@ async fn smtp_reports_a_rejected_recipient() {
 }
 
 #[tokio::test]
+async fn a_rate_limited_send_is_tried_once_more() {
+    for (second, ok) in [("200 OK", true), ("429 Too Many Requests", false)] {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/send", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            for status in ["429 Too Many Requests", second] {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut chunk = [0u8; 16384];
+                let mut request = Vec::new();
+                while !String::from_utf8_lossy(&request).ends_with('}') {
+                    let n = stream.read(&mut chunk).await.unwrap();
+                    request.extend_from_slice(&chunk[..n]);
+                }
+                let response = format!(
+                    "HTTP/1.1 {status}\r\nretry-after: 0\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{{}}"
+                );
+                stream.write_all(response.as_bytes()).await.unwrap();
+            }
+        });
+        let api = Api::new(Provider::Resend, "secret-key", Some(&url)).unwrap();
+        assert_eq!(api.send(&sample()).await.is_ok(), ok, "{second}");
+        server.await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn resend_gets_its_own_field_names_and_returns_the_id() {
     let (url, server) = http_server("200 OK", r#"{"id":"abc-123"}"#).await;
     let api = Api::new(Provider::Resend, "secret-key", Some(&url)).unwrap();

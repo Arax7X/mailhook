@@ -104,3 +104,7 @@ With `--var`, a placeholder without a value stops the send. Values are escaped i
 ## Several recipients
 
 `--to`, `--cc` and `--bcc` can be repeated, and each also takes a comma-separated list, so one CI variable can hold a whole team: `--to "$RECIPIENTS"`.
+
+## Rate limits
+
+When an email API or webhook answers HTTP 429, Mailhook waits as long as `Retry-After` says (one second if it says nothing, at most 30) and tries one more time. Other failures are not retried, so a message is never sent twice.

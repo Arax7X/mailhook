@@ -106,6 +106,15 @@ fn postmark(email: &Email) -> Result<Value, Error> {
     Ok(body.into())
 }
 
+/// The wait the server asked for in seconds, never longer than half a minute.
+fn wait_before_retry(headers: &reqwest::header::HeaderMap) -> Duration {
+    let asked = headers
+        .get(reqwest::header::RETRY_AFTER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.trim().parse::<u64>().ok());
+    Duration::from_secs(asked.unwrap_or(1).min(30))
+}
+
 pub struct Api {
     provider: Provider,
     endpoint: reqwest::Url,
@@ -145,9 +154,8 @@ impl Api {
         })
     }
 
-    pub async fn send(&self, email: &Email) -> Result<Receipt, Error> {
-        let body = self.provider.payload(email)?;
-        let request = self.client.post(self.endpoint.clone()).json(&body);
+    async fn post(&self, body: &Value) -> Result<reqwest::Response, Error> {
+        let request = self.client.post(self.endpoint.clone()).json(body);
         let request = match self.provider {
             Provider::Postmark => request
                 .header("Accept", "application/json")
@@ -159,10 +167,18 @@ impl Api {
                 )
                 .bearer_auth(&self.key),
         };
-        let response = request
-            .send()
-            .await
-            .map_err(|e| Error::Send(e.to_string()))?;
+        request.send().await.map_err(|e| Error::Send(e.to_string()))
+    }
+
+    pub async fn send(&self, email: &Email) -> Result<Receipt, Error> {
+        let body = self.provider.payload(email)?;
+        let mut response = self.post(&body).await?;
+        // "Too many requests" means nothing was accepted, so asking once more
+        // cannot send the message twice.
+        if response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
+            tokio::time::sleep(wait_before_retry(response.headers())).await;
+            response = self.post(&body).await?;
+        }
         let status = response.status();
         let text = response.text().await.unwrap_or_default();
         if !status.is_success() {

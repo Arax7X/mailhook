@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- A byte order mark at the start of a body file is no longer sent as part of the message
+- `--to`, `--cc` and `--bcc` accept several addresses separated by commas\n- A byte order mark at the start of a body file is no longer sent as part of the message
 - Port 465 uses TLS from the start without `--smtp-tls tls`; it used to hang and fail
 - `--var` values with an apostrophe are escaped in HTML bodies, so they stay inside quoted attributes
 - Reading both bodies from standard input is refused; it used to send an empty HTML part

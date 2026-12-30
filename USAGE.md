@@ -100,3 +100,7 @@ mailhook --from a@example.com --to b@example.com --subject 'Invoice {{number}}' 
 ```
 
 With `--var`, a placeholder without a value stops the send. Values are escaped in HTML bodies.
+
+## Several recipients
+
+`--to`, `--cc` and `--bcc` can be repeated, and each also takes a comma-separated list, so one CI variable can hold a whole team: `--to "$RECIPIENTS"`.

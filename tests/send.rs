@@ -308,3 +308,23 @@ fn standard_input_cannot_feed_both_bodies() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("not both"));
 }
+
+#[test]
+fn a_comma_separated_list_is_several_recipients() {
+    let out = Command::new(env!("CARGO_BIN_EXE_mailhook"))
+        .args(["--via", "resend", "--from", "bot@example.com", "--dry-run"])
+        .args(["--to", "a@example.com, Bo <b@example.com>,"])
+        .args(["--cc", "Acme, Inc. <billing@example.com>"])
+        .args(["--subject", "Hi", "--text", "Hello"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let body: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(body["to"].as_array().unwrap().len(), 2);
+    assert_eq!(body["cc"].as_array().unwrap().len(), 1);
+    assert!(Address::parse_list("a@example.com, nonsense").is_err());
+}

@@ -1,6 +1,6 @@
 use crate::Error;
 use base64::{engine::general_purpose::STANDARD, Engine};
-use lettre::message::{header::ContentType, Mailbox, MultiPart, SinglePart};
+use lettre::message::{header::ContentType, Mailbox, Mailboxes, MultiPart, SinglePart};
 use serde::{Serialize, Serializer};
 use std::path::Path;
 
@@ -29,6 +29,27 @@ impl Address {
             email: mailbox.email.to_string(),
             name: mailbox.name,
         })
+    }
+
+    /// Accepts one address, or several separated by commas, as recipient
+    /// lists are often kept in a single setting.
+    pub fn parse_list(input: &str) -> Result<Vec<Self>, Error> {
+        let trimmed = input.trim().trim_end_matches(',');
+        // One address first, so that `Acme, Inc. <a@acme.com>` stays one.
+        let one = Self::parse(trimmed);
+        if one.is_ok() || trimmed.contains(['\r', '\n']) {
+            return one.map(|a| vec![a]);
+        }
+        let list: Mailboxes = trimmed
+            .parse()
+            .map_err(|_| Error::Invalid(format!("invalid address: {input:?}")))?;
+        Ok(list
+            .into_iter()
+            .map(|m| Self {
+                email: m.email.to_string(),
+                name: m.name,
+            })
+            .collect())
     }
 
     pub(crate) fn mailbox(&self) -> Result<Mailbox, Error> {

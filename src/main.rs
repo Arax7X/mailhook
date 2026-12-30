@@ -32,7 +32,7 @@ struct Cli {
     /// Sender, such as "Name <you@example.com>"
     #[arg(long)]
     from: String,
-    /// Recipient; repeat for more than one
+    /// Recipient; repeat, or separate several with commas
     #[arg(long, required = true)]
     to: Vec<String>,
     /// Copy; repeatable
@@ -157,14 +157,20 @@ fn build(cli: &Cli) -> Result<Email, Error> {
     }
     let subject = fill(&cli.subject, &cli.var, false)?;
     let mut email = Email::new(Address::parse(&cli.from)?, subject);
-    for to in &cli.to {
-        email = email.to(Address::parse(to)?);
+    for list in &cli.to {
+        for address in Address::parse_list(list)? {
+            email = email.to(address);
+        }
     }
-    for cc in &cli.cc {
-        email = email.cc(Address::parse(cc)?);
+    for list in &cli.cc {
+        for address in Address::parse_list(list)? {
+            email = email.cc(address);
+        }
     }
-    for bcc in &cli.bcc {
-        email = email.bcc(Address::parse(bcc)?);
+    for list in &cli.bcc {
+        for address in Address::parse_list(list)? {
+            email = email.bcc(address);
+        }
     }
     if let Some(reply_to) = &cli.reply_to {
         email = email.reply_to(Address::parse(reply_to)?);

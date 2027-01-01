@@ -210,7 +210,8 @@ async fn run(cli: Cli) -> Result<(), Error> {
 
     let receipt = match provider {
         Some(provider) => {
-            let key = secret("MAILHOOK_API_KEY")?;
+            // A key read from a file or a CI secret often ends in a line break.
+            let key = secret("MAILHOOK_API_KEY")?.trim().to_string();
             Api::new(provider, key, cli.endpoint.as_deref())?
                 .send(&email)
                 .await?

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A line break or space around `MAILHOOK_API_KEY` is ignored; a trailing line break used to stop the send with "builder error"
 - A send that cannot get through says why, and names only the server, so a secret in a webhook address stays out of logs
 - An email API that answers "too many requests" (HTTP 429) is asked once more after the wait it names\n- `--to`, `--cc` and `--bcc` accept several addresses separated by commas\n- A byte order mark at the start of a body file is no longer sent as part of the message
 - Port 465 uses TLS from the start without `--smtp-tls tls`; it used to hang and fail

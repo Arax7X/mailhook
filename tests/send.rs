@@ -374,3 +374,25 @@ async fn an_unreachable_endpoint_gives_the_reason_and_keeps_its_secret() {
         "{error}"
     );
 }
+
+#[tokio::test]
+async fn a_line_break_after_the_api_key_is_not_sent() {
+    let (url, server) = http_server("200 OK", r#"{"id":"1"}"#).await;
+    let output = tokio::task::spawn_blocking(move || {
+        Command::new(env!("CARGO_BIN_EXE_mailhook"))
+            .env("MAILHOOK_API_KEY", "re_key\r\n")
+            .args(["--via", "webhook", "--endpoint", &url])
+            .args(["--from", "a@example.com", "--to", "b@example.com"])
+            .args(["--subject", "s", "--text", "x"])
+            .output()
+            .unwrap()
+    })
+    .await
+    .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(server.await.unwrap().contains("Bearer re_key\r\n"));
+}

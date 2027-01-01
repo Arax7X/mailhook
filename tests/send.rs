@@ -396,3 +396,16 @@ async fn a_line_break_after_the_api_key_is_not_sent() {
     );
     assert!(server.await.unwrap().contains("Bearer re_key\r\n"));
 }
+
+#[tokio::test]
+async fn an_international_domain_is_sent_in_ascii() {
+    // The test server offers no SMTPUTF8, like many real ones.
+    let (port, server) = smtp_server(true).await;
+    let email = Email::new(address("bot@example.com"), "s")
+        .to(address("Jörg <info@müller.de>"))
+        .text("x");
+    let smtp = Smtp::new("127.0.0.1", Some(port), Security::None, None).unwrap();
+    smtp.send(&email).await.unwrap();
+    let seen = server.await.unwrap();
+    assert!(seen.contains("RCPT TO:<info@xn--mller-kva.de>"), "{seen}");
+}

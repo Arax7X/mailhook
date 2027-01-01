@@ -53,8 +53,7 @@ impl Address {
     }
 
     pub(crate) fn mailbox(&self) -> Result<Mailbox, Error> {
-        let email = self
-            .email
+        let email = ascii_domain(&self.email)
             .parse()
             .map_err(|_| Error::Invalid(format!("invalid address: {:?}", self.email)))?;
         Ok(Mailbox::new(self.name.clone(), email))
@@ -64,6 +63,20 @@ impl Address {
     pub(crate) fn header(&self) -> Result<String, Error> {
         Ok(self.mailbox()?.to_string())
     }
+}
+
+/// `info@müller.de` as `info@xn--mller-kva.de`. Servers without SMTPUTF8 refuse
+/// the first spelling, and every server takes the second.
+fn ascii_domain(email: &str) -> String {
+    let converted = email.rsplit_once('@').and_then(|(user, domain)| {
+        // Anything a URL would read as more than a host name is left as it is.
+        if domain.is_ascii() || domain.contains(['/', '?', '#', ':', '%', '\\', '[']) {
+            return None;
+        }
+        let url = reqwest::Url::parse(&format!("http://{domain}")).ok()?;
+        Some(format!("{user}@{}", url.host_str()?))
+    });
+    converted.unwrap_or_else(|| email.to_string())
 }
 
 /// `Acme, Inc. <billing@acme.com>`: people rarely quote a name with a comma or dot.

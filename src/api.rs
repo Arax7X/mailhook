@@ -154,6 +154,22 @@ impl Api {
         })
     }
 
+    /// Why the request did not get through. Only the server is named, because
+    /// the path or query of a webhook address is often a secret of its own.
+    fn unreachable(&self, error: reqwest::Error) -> String {
+        let error = error.without_url();
+        let mut cause: &dyn std::error::Error = &error;
+        while let Some(deeper) = cause.source() {
+            cause = deeper;
+        }
+        let server = self.endpoint.origin().ascii_serialization();
+        if error.is_timeout() {
+            format!("{server} did not answer in time")
+        } else {
+            format!("could not reach {server}: {cause}")
+        }
+    }
+
     async fn post(&self, body: &Value) -> Result<reqwest::Response, Error> {
         let request = self.client.post(self.endpoint.clone()).json(body);
         let request = match self.provider {
@@ -167,7 +183,10 @@ impl Api {
                 )
                 .bearer_auth(&self.key),
         };
-        request.send().await.map_err(|e| Error::Send(e.to_string()))
+        request
+            .send()
+            .await
+            .map_err(|e| Error::Send(self.unreachable(e)))
     }
 
     pub async fn send(&self, email: &Email) -> Result<Receipt, Error> {

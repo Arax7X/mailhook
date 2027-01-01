@@ -354,3 +354,23 @@ fn a_comma_separated_list_is_several_recipients() {
     assert_eq!(body["cc"].as_array().unwrap().len(), 1);
     assert!(Address::parse_list("a@example.com, nonsense").is_err());
 }
+
+#[tokio::test]
+async fn an_unreachable_endpoint_gives_the_reason_and_keeps_its_secret() {
+    // A port that was free a moment ago, with nothing listening on it.
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let url = format!("http://127.0.0.1:{port}/hooks/s3cr3t?token=t0ps3cret");
+    let api = Api::new(Provider::Webhook, "key", Some(&url)).unwrap();
+    let error = api.send(&sample()).await.unwrap_err().to_string();
+    assert!(
+        error.contains(&format!("could not reach http://127.0.0.1:{port}: ")),
+        "{error}"
+    );
+    assert!(error.to_lowercase().contains("refused"), "{error}");
+    assert!(
+        !error.contains("s3cr3t") && !error.contains("t0ps3cret"),
+        "{error}"
+    );
+}

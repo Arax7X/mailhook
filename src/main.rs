@@ -159,6 +159,13 @@ fn secret(name: &str) -> Result<String, Error> {
         .ok_or_else(|| Error::Invalid(format!("set the {name} environment variable")))
 }
 
+/// A password read from a file or a CI secret often ends in a line break. Spaces are
+/// kept, because they can be part of a password.
+fn without_line_end(mut password: String) -> String {
+    password.truncate(password.trim_end_matches(['\r', '\n']).len());
+    password
+}
+
 fn build(cli: &Cli) -> Result<Email, Error> {
     if let Some(bad) = cli.var.iter().find(|pair| !pair.contains('=')) {
         return Err(Error::Invalid(format!("--var needs KEY=VALUE, got {bad}")));
@@ -241,7 +248,10 @@ async fn run(cli: Cli) -> Result<(), Error> {
                 Tls::None => Security::None,
             };
             let credentials = match &cli.smtp_user {
-                Some(user) => Some((user.clone(), secret("MAILHOOK_SMTP_PASSWORD")?)),
+                Some(user) => {
+                    let password = without_line_end(secret("MAILHOOK_SMTP_PASSWORD")?);
+                    Some((user.clone(), password))
+                }
                 None => None,
             };
             Smtp::new(host, cli.smtp_port, security, credentials)?
@@ -307,6 +317,12 @@ mod tests {
         let body = read(&path);
         std::fs::remove_file(&path).unwrap();
         assert_eq!(body.unwrap(), "Hello");
+    }
+
+    #[test]
+    fn a_password_loses_its_line_break_but_not_its_spaces() {
+        assert_eq!(without_line_end("p w \r\n".into()), "p w ");
+        assert_eq!(without_line_end("secret".into()), "secret");
     }
 
     #[test]

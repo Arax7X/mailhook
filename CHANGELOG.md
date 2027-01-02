@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A line break at the end of `MAILHOOK_SMTP_PASSWORD`, as secrets read from files have, is dropped.
 - Addresses at domains with accented or non-Latin letters, such as `info@müller.de`, are sent in their ASCII form, so servers without SMTPUTF8 accept them
 - Cutting the output short, as with `| head`, no longer ends in a panic.
 - A line break or space around `MAILHOOK_API_KEY` is ignored; a trailing line break used to stop the send with "builder error"
